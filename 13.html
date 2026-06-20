@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>加頁筆記 · 地圖篩選</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; }
+        body { background: #f2efe8; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .app-container { max-width: 1200px; width: 100%; background: #ffffff; border-radius: 32px; box-shadow: 0 20px 60px rgba(0,0,0,0.08); padding: 32px 36px; }
+        .header { text-align: center; border-bottom: 2px solid #eae6df; padding-bottom: 16px; margin-bottom: 28px; }
+        .header h1 { font-size: 28px; font-weight: 700; color: #2d3e2d; }
+        .header h1 i { color: #b3a48b; margin-right: 10px; }
+        .header .credit { font-size: 13px; color: #8a7e6b; margin-top: 6px; }
+        .step { display: none; animation: fadeIn 0.3s ease; }
+        .step.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .step-title { font-size: 20px; font-weight: 600; color: #2d3e2d; margin-bottom: 16px; }
+        .step-title i { color: #7f9a7f; margin-right: 8px; }
+        .checkbox-group { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0 20px; }
+        .checkbox-group label { font-size: 18px; font-weight: 500; color: #3d4f3d; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8f6f2; padding: 10px 24px; border-radius: 60px; border: 2px solid transparent; transition: 0.2s; }
+        .checkbox-group label:hover { background: #eae6df; }
+        .checkbox-group input[type="checkbox"] { width: 20px; height: 20px; accent-color: #4d6b4d; cursor: pointer; }
+        .checkbox-group label.checked { border-color: #4d6b4d; background: #e8f0e8; }
+        .btn-primary { background: #4d6b4d; color: white; border: none; padding: 12px 40px; border-radius: 60px; font-size: 16px; font-weight: 600; cursor: pointer; transition: 0.2s; margin-top: 8px; }
+        .btn-primary:hover { background: #3a553a; }
+        .btn-secondary { background: #d6d0c6; color: #2d3e2d; border: none; padding: 12px 40px; border-radius: 60px; font-size: 16px; font-weight: 600; cursor: pointer; transition: 0.2s; margin-top: 8px; }
+        .btn-secondary:hover { background: #c2baad; }
+        .result-area { margin-top: 20px; padding-top: 20px; border-top: 2px solid #eae6df; }
+        .result-item { background: #f8f6f2; border-radius: 16px; padding: 16px 20px; margin-bottom: 16px; }
+        .result-item .map-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        .result-item .map-name { font-weight: 700; color: #2d3e2d; font-size: 18px; }
+        .result-item .map-status { display: flex; gap: 16px; font-size: 14px; flex-wrap: wrap; }
+        .result-item .map-status .pos { display: flex; align-items: center; gap: 4px; }
+        .result-item .map-image { 
+            width: 100%; 
+            max-height: 600px; 
+            object-fit: contain; 
+            border-radius: 12px; 
+            background: #eae6df; 
+            margin-top: 8px; 
+            border: 1px solid #ddd;
+            cursor: pointer; 
+            transition: 0.2s;
+        }
+        .result-item .map-image:hover { opacity: 0.85; transform: scale(1.005); }
+        .badge { padding: 2px 12px; border-radius: 30px; font-size: 12px; font-weight: 600; }
+        .badge-entry { background: #3d6b3d; color: white; }
+        .badge-noentry { background: #b3a48b; color: #2d2d1d; }
+        .no-result { text-align: center; padding: 30px 0; color: #8a7e6b; font-size: 16px; }
+        .reset-area { text-align: center; margin-top: 20px; }
+        .img-placeholder { padding: 40px; text-align: center; background: #f0ede7; border-radius: 12px; color: #8a7e6b; font-size: 15px; }
+
+        /* ===== 放大檢視覆蓋層 ===== */
+        .lightbox-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            padding: 40px;
+            backdrop-filter: blur(4px);
+            animation: fadeInLightbox 0.3s ease;
+        }
+        .lightbox-overlay.active { display: flex; }
+        @keyframes fadeInLightbox {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .lightbox-overlay .lightbox-content {
+            position: relative;
+            max-width: 95vw;
+            max-height: 95vh;
+            background: #1a1a1a;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+        }
+        .lightbox-overlay .lightbox-content img {
+            display: block;
+            max-width: 95vw;
+            max-height: 92vh;
+            object-fit: contain;
+        }
+        .lightbox-overlay .lightbox-close {
+            position: absolute;
+            top: 12px;
+            right: 16px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            font-size: 32px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .lightbox-overlay .lightbox-close:hover {
+            background: rgba(255,255,255,0.35);
+            transform: rotate(90deg);
+        }
+        .lightbox-overlay .lightbox-label {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(transparent, rgba(0,0,0,0.7));
+            color: #eee;
+            padding: 30px 20px 16px 20px;
+            font-size: 16px;
+            font-weight: 500;
+            pointer-events: none;
+        }
+
+        @media (max-width: 600px) {
+            .app-container { padding: 20px 16px; }
+            .checkbox-group { gap: 12px; }
+            .checkbox-group label { font-size: 16px; padding: 8px 18px; }
+            .result-item .map-header { flex-direction: column; align-items: flex-start; }
+            .result-item .map-image { max-height: 350px; }
+            .lightbox-overlay { padding: 16px; }
+            .lightbox-overlay .lightbox-content img { max-width: 100vw; max-height: 80vh; }
+            .lightbox-overlay .lightbox-close { top: 8px; right: 8px; width: 40px; height: 40px; font-size: 24px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="header">
+            <h1><i class="fas fa-map-signs"></i> 加頁筆記 · 地圖篩選</h1>
+            <div class="credit"><i class="fas fa-camera-retro"></i> 地圖圖片來源：小紅書 · 作者：櫻花</div>
+        </div>
+
+        <!-- 步驟 1：選擇入口位置 -->
+        <div class="step active" id="step1">
+            <div class="step-title"><i class="fas fa-door-open"></i> 請選擇有入口的位置（可複選）</div>
+            <div class="checkbox-group" id="entryCheckboxGroup">
+                <label><input type="checkbox" value="left" /> 左邊</label>
+                <label><input type="checkbox" value="mid" /> 中間</label>
+                <label><input type="checkbox" value="right" /> 右邊</label>
+            </div>
+            <button class="btn-primary" id="confirmEntry"><i class="fas fa-check"></i> 確認入口</button>
+        </div>
+
+        <!-- 步驟 2：結果 -->
+        <div class="step" id="step2">
+            <div class="step-title"><i class="fas fa-list"></i> 篩選結果</div>
+            <div id="resultArea" class="result-area"></div>
+            <div class="reset-area">
+                <button class="btn-secondary" id="resetAll"><i class="fas fa-redo"></i> 重新篩選</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 放大檢視覆蓋層 ===== -->
+    <div class="lightbox-overlay" id="lightbox">
+        <div class="lightbox-content">
+            <button class="lightbox-close" id="lightboxClose">✕</button>
+            <img id="lightboxImage" src="" alt="地圖放大" />
+            <div class="lightbox-label" id="lightboxLabel">地圖名稱</div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  ✅ 圖片網址（地圖6暫時留空）
+        // ============================================================
+        const MAP_IMAGES = [
+            'https://cdn.phototourl.com/free/2026-06-20-5e2bf96d-0bbe-4da6-95ec-b85d0a57fe43.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-3d82fa3f-6d42-4ebe-8c4f-19cfcdaa6657.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-e52ff5df-0a5c-4fa8-97cb-90ac150de410.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-e22c7faf-ec59-4740-9c1c-d8dec2802124.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-0c9546dd-5415-4202-9f52-e4c579bf89c3.jpg',
+            'https://cdn.phototourl.com/member/2026-06-20-790e37e4-960c-4d85-9c9f-7c72a4a3c1c6.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-070e8e28-910c-4822-8713-06e225e8fd4f.jpg',
+            'https://cdn.phototourl.com/free/2026-06-20-295512f8-af91-4dc7-8df1-4f85f672fc96.jpg',
+            'https://cdn.phototourl.com/member/2026-06-20-251c5626-0c22-4a3e-96a8-195141eaf779.jpg'
+        ];
+
+        // ============================================================
+        //  地圖入口資料
+        // ============================================================
+        const MAP_DATA = [
+            { left: true, mid: true, right: true },  // 1
+            { left: true, mid: true, right: true },  // 2
+            { left: true, mid: false, right: true }, // 3
+            { left: false, mid: true, right: true }, // 4
+            { left: true, mid: false, right: true }, // 5
+            { left: false, mid: true, right: true }, // 6
+            { left: true, mid: true, right: true },  // 7
+            { left: true, mid: true, right: false }, // 8
+            { left: true, mid: true, right: false }  // 9
+        ];
+
+        const POS_ICONS = { left: '⬅️', mid: '⬛', right: '➡️' };
+
+        let selectedEntry = [];
+
+        const step1 = document.getElementById('step1');
+        const step2 = document.getElementById('step2');
+        const entryCheckboxes = document.querySelectorAll('#entryCheckboxGroup input[type="checkbox"]');
+        const resultArea = document.getElementById('resultArea');
+
+        // ===== 放大檢視 =====
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImage = document.getElementById('lightboxImage');
+        const lightboxLabel = document.getElementById('lightboxLabel');
+        const lightboxClose = document.getElementById('lightboxClose');
+
+        function showStep(stepId) {
+            document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+            document.getElementById(stepId).classList.add('active');
+        }
+
+        // ============================================================
+        //  確認入口
+        // ============================================================
+        document.getElementById('confirmEntry').addEventListener('click', function() {
+            selectedEntry = [];
+            entryCheckboxes.forEach(cb => { if (cb.checked) selectedEntry.push(cb.value); });
+
+            if (selectedEntry.length === 0) {
+                alert('請至少選擇一個有入口的位置！');
+                return;
+            }
+
+            filterMaps();
+            showStep('step2');
+        });
+
+        function filterMaps() {
+            const results = [];
+
+            MAP_DATA.forEach((data, index) => {
+                let match = true;
+                ['left', 'mid', 'right'].forEach(pos => {
+                    const userHasEntry = selectedEntry.includes(pos);
+                    const mapHasEntry = data[pos];
+                    if (userHasEntry !== mapHasEntry) match = false;
+                });
+                if (match) results.push({ index: index + 1, data: data });
+            });
+
+            displayResults(results);
+        }
+
+        function displayResults(results) {
+            if (results.length === 0) {
+                resultArea.innerHTML = `<div class="no-result">😕 沒有符合條件的地圖，試試其他篩選條件吧！</div>`;
+                return;
+            }
+
+            let html = `<div style="margin-bottom:12px; font-weight:600; color:#2d3e2d;">找到 ${results.length} 張符合的地圖（點擊圖片可放大）：</div>`;
+
+            results.forEach(r => {
+                const d = r.data;
+                const imgIndex = r.index - 1;
+                const imgUrl = MAP_IMAGES[imgIndex];
+
+                html += `
+                    <div class="result-item">
+                        <div class="map-header">
+                            <span class="map-name">🗺️ 地圖 ${r.index}</span>
+                            <div class="map-status">
+                                <span class="pos">${POS_ICONS.left} 左：${formatStatus(d.left)}</span>
+                                <span class="pos">${POS_ICONS.mid} 中：${formatStatus(d.mid)}</span>
+                                <span class="pos">${POS_ICONS.right} 右：${formatStatus(d.right)}</span>
+                            </div>
+                        </div>
+                        ${imgUrl ? 
+                            `<img class="map-image" src="${imgUrl}" alt="地圖 ${r.index}" onclick="openLightbox(this.src, '地圖 ${r.index}')" />` :
+                            `<div class="img-placeholder">⚠️ 地圖 ${r.index} 圖片待補</div>`
+                        }
+                    </div>
+                `;
+            });
+
+            resultArea.innerHTML = html;
+        }
+
+        function formatStatus(hasEntry) {
+            return hasEntry ? 
+                `<span class="badge badge-entry">✅ 有入口</span>` : 
+                `<span class="badge badge-noentry">❌ 無入口</span>`;
+        }
+
+        // ============================================================
+        //  放大檢視
+        // ============================================================
+        function openLightbox(imageSrc, label) {
+            lightboxImage.src = imageSrc;
+            lightboxLabel.textContent = label;
+            lightbox.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeLightbox() {
+            lightbox.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        lightboxClose.addEventListener('click', closeLightbox);
+        lightbox.addEventListener('click', function(e) {
+            if (e.target === this) closeLightbox();
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeLightbox();
+        });
+
+        window.openLightbox = openLightbox;
+        window.closeLightbox = closeLightbox;
+
+        // ============================================================
+        //  重置
+        // ============================================================
+        document.getElementById('resetAll').addEventListener('click', function() {
+            selectedEntry = [];
+            entryCheckboxes.forEach(cb => { cb.checked = false; cb.closest('label').classList.remove('checked'); });
+            showStep('step1');
+            resultArea.innerHTML = '';
+        });
+
+        // ============================================================
+        //  勾選框美化
+        // ============================================================
+        entryCheckboxes.forEach(cb => {
+            cb.addEventListener('change', function() {
+                const label = this.closest('label');
+                if (this.checked) label.classList.add('checked');
+                else label.classList.remove('checked');
+            });
+        });
+
+        // ============================================================
+        //  初始化
+        // ============================================================
+        showStep('step1');
+    </script>
+</body>
+</html>
